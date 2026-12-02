@@ -111,62 +111,62 @@ function getStringField(
   return typeof field === "string" ? field : undefined;
 }
 
+type ClientTelemetry = {
+  requests: number;
+  timeouts: number;
+};
+
+function readClientTelemetry(): ClientTelemetry {
+  if (typeof window === "undefined") return { requests: 0, timeouts: 0 };
+  try {
+    const raw = window.localStorage.getItem(CLIENT_TELEMETRY_KEY);
+    if (!raw) return { requests: 0, timeouts: 0 };
+    const parsed = JSON.parse(raw);
+    const requests = Number(parsed?.requests ?? 0);
+    const timeouts = Number(parsed?.timeouts ?? 0);
+    if (!Number.isFinite(requests) || !Number.isFinite(timeouts)) {
+      return { requests: 0, timeouts: 0 };
+    }
+    return {
+      requests: Math.max(0, Math.floor(requests)),
+      timeouts: Math.max(0, Math.floor(timeouts)),
+    };
+  } catch {
+    return { requests: 0, timeouts: 0 };
+  }
+}
+
+function writeClientTelemetry(next: ClientTelemetry): void {
+  if (typeof window === "undefined") return;
+  try {
+    window.localStorage.setItem(CLIENT_TELEMETRY_KEY, JSON.stringify(next));
+  } catch {
+    // Ignore storage quota/access failures.
+  }
+}
+
+function getClientTelemetryHeader(incrementRequest = false): string | null {
+  const telemetry = readClientTelemetry();
+  const requests = telemetry.requests + (incrementRequest ? 1 : 0);
+  const next = { requests, timeouts: telemetry.timeouts };
+  if (incrementRequest) writeClientTelemetry(next);
+  if (requests <= 0) return null;
+  return `r=${requests};t=${next.timeouts}`;
+}
+
+function markClientTimeout(): void {
+  const telemetry = readClientTelemetry();
+  writeClientTelemetry({
+    requests: telemetry.requests,
+    timeouts: telemetry.timeouts + 1,
+  });
+}
+
 function getErrorMessage(payload: unknown, fallback: string): string {
   if (typeof payload === "string") return payload;
   if (payload && typeof payload === "object") {
     const errorField = (payload as Record<string, unknown>).error;
     if (typeof errorField === "string") return errorField;
-  }
-
-  type ClientTelemetry = {
-    requests: number;
-    timeouts: number;
-  };
-
-  function readClientTelemetry(): ClientTelemetry {
-    if (typeof window === "undefined") return { requests: 0, timeouts: 0 };
-    try {
-      const raw = window.localStorage.getItem(CLIENT_TELEMETRY_KEY);
-      if (!raw) return { requests: 0, timeouts: 0 };
-      const parsed = JSON.parse(raw);
-      const requests = Number(parsed?.requests ?? 0);
-      const timeouts = Number(parsed?.timeouts ?? 0);
-      if (!Number.isFinite(requests) || !Number.isFinite(timeouts)) {
-        return { requests: 0, timeouts: 0 };
-      }
-      return {
-        requests: Math.max(0, Math.floor(requests)),
-        timeouts: Math.max(0, Math.floor(timeouts)),
-      };
-    } catch {
-      return { requests: 0, timeouts: 0 };
-    }
-  }
-
-  function writeClientTelemetry(next: ClientTelemetry): void {
-    if (typeof window === "undefined") return;
-    try {
-      window.localStorage.setItem(CLIENT_TELEMETRY_KEY, JSON.stringify(next));
-    } catch {
-      // Ignore storage quota/access failures.
-    }
-  }
-
-  function getClientTelemetryHeader(incrementRequest = false): string | null {
-    const telemetry = readClientTelemetry();
-    const requests = telemetry.requests + (incrementRequest ? 1 : 0);
-    const next = { requests, timeouts: telemetry.timeouts };
-    if (incrementRequest) writeClientTelemetry(next);
-    if (requests <= 0) return null;
-    return `r=${requests};t=${next.timeouts}`;
-  }
-
-  function markClientTimeout(): void {
-    const telemetry = readClientTelemetry();
-    writeClientTelemetry({
-      requests: telemetry.requests,
-      timeouts: telemetry.timeouts + 1,
-    });
   }
   return fallback;
 }

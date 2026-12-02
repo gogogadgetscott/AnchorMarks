@@ -1,10 +1,48 @@
-import { describe, it, expect, afterEach, vi } from "vitest";
+import { describe, it, expect, beforeEach, afterEach, vi } from "vitest";
 import { api, ApiError, cancelRequest, teardownApiDedup } from "./api";
 import * as state from "@features/state.ts";
 
 const jsonHeaders = { get: () => "application/json" } as const;
+const CLIENT_TELEMETRY_KEY = "anchormarks_api_telemetry";
+const realLocalStorage = window.localStorage;
+
+function createLocalStorageStub(): Storage {
+  const values = new Map<string, string>();
+  return {
+    get length() {
+      return values.size;
+    },
+    clear: () => values.clear(),
+    getItem: (key) => values.get(key) ?? null,
+    key: (index) => [...values.keys()][index] ?? null,
+    removeItem: (key) => {
+      values.delete(key);
+    },
+    setItem: (key, value) => {
+      values.set(key, String(value));
+    },
+  };
+}
+
+function useIsolatedLocalStorage(): void {
+  Object.defineProperty(window, "localStorage", {
+    configurable: true,
+    value: createLocalStorageStub(),
+  });
+}
+
+function restoreLocalStorage(): void {
+  Object.defineProperty(window, "localStorage", {
+    configurable: true,
+    value: realLocalStorage,
+  });
+}
 
 describe("api helper", () => {
+  beforeEach(() => {
+    useIsolatedLocalStorage();
+  });
+
   afterEach(() => {
     vi.clearAllMocks();
     cancelRequest("/test");
@@ -12,6 +50,7 @@ describe("api helper", () => {
     cancelRequest("/dedupe");
     cancelRequest("/abort");
     teardownApiDedup();
+    restoreLocalStorage();
     state.setCsrfToken(null);
     state.setCurrentUser(null);
     state.setIsAuthenticated(false);
@@ -45,6 +84,50 @@ describe("api helper", () => {
         }),
       }),
     );
+  });
+
+  it("includes and advances the client telemetry header", async () => {
+    window.localStorage.setItem(
+      CLIENT_TELEMETRY_KEY,
+      JSON.stringify({ requests: 4, timeouts: 1 }),
+    );
+
+    const fetchMock = vi.fn(async () => ({
+      ok: true,
+      status: 200,
+      statusText: "OK",
+      headers: jsonHeaders,
+      json: async () => ({ success: true }),
+    }));
+    global.fetch = fetchMock as any;
+
+    await api("/telemetry");
+
+    expect(fetchMock).toHaveBeenCalledWith(
+      "/api/telemetry",
+      expect.objectContaining({
+        headers: expect.objectContaining({
+          "X-Client-Telemetry": "r=5;t=1",
+        }),
+      }),
+    );
+    expect(
+      JSON.parse(window.localStorage.getItem(CLIENT_TELEMETRY_KEY) || "{}"),
+    ).toEqual({ requests: 5, timeouts: 1 });
+  });
+
+  it("records timeouts in the client telemetry counters", async () => {
+    global.fetch = vi.fn(async () => {
+      throw new Error("Request timeout or cancelled");
+    }) as any;
+
+    await expect(api("/timeout", { method: "POST" })).rejects.toThrow(
+      "Request timeout or cancelled",
+    );
+
+    expect(
+      JSON.parse(window.localStorage.getItem(CLIENT_TELEMETRY_KEY) || "{}"),
+    ).toEqual({ requests: 1, timeouts: 1 });
   });
 
   it("throws a helpful error when response is not JSON", async () => {
