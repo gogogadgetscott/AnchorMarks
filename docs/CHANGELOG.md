@@ -17,6 +17,7 @@ All notable changes to AnchorMarks are documented here.
 
 ### Fixed
 
+- **Client telemetry no longer breaks API requests** — the telemetry header/timeout helpers were declared inside `getErrorMessage` but called from the request layer, leaving them out of scope (`getClientTelemetryHeader is not defined`) in fresh builds. They now live at module scope, and regression tests cover both the request counter header and timeout counter updates.
 - **Logged-in activity no longer exhausts the anonymous rate limit** — authenticated sessions now use a separate 600 requests-per-minute general tier instead of the anonymous 60 requests-per-minute bucket; maintenance, API-key writes, and anonymous login/register limits remain protected
 - **Standalone tag creation now works** — the Tag modal now distinguishes new and existing tags, supports merge-on-rename through the shared tag rename path, and reloads authoritative bookmark/tag state after mutations
 - Folder creation, rename, merge, deletion, and bulk bookmark tag/folder changes now refresh server-backed state so counts and visible assignments do not remain stale
