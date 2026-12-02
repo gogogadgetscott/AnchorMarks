@@ -42,6 +42,7 @@ All notable changes to AnchorMarks are documented here.
 
 ### Security
 
+- **Open Dependabot advisories cleared** — workspace overrides now pin the patched `minimatch` 11.0.10, `glob` 14.0.6, `cross-spawn` 7.1.2, `terser` 5.51.4, and `ws` 8.23.1 (the server's direct `ws` dependency was bumped to match). `npm audit` now reports 0 vulnerabilities, including the production-only `npm audit --omit=dev` gate used by the Docker image. The stale, unused `apps/server/package-lock.json` was removed so Dependabot no longer scans a lockfile that no build consumes; the normalized root workspace lockfile remains authoritative.
 - **`javascript:` and `data:` URLs rejected on bookmark update** — the update schema accepted any string as a URL while create required http/https/`bookmark-view`, so an XSS payload could be injected through an update of an existing bookmark; update now applies the same rule as create
 - **SSRF guard covers IPv6 forms that embed IPv4** — WHATWG URL parsing rewrites `http://[::ffff:127.0.0.1]/` to `[::ffff:7f00:1]`, which the previous dotted-only check let through to loopback; the IP guard now expands IPv6 (mapped, translated, and compatible forms) and applies the IPv4 rules, plus blocks `0.0.0.0/8` and the exact CGNAT range `100.64.0.0/10`. Favicon fetching also pins the verified IP via a custom DNS lookup, closing the DNS-rebinding window
 - Rate-limit bookkeeping and the auth attempt counter no longer grow without bound in long-running dev/staging deployments (periodic cleanup runs everywhere except tests; the timer is `unref()`ed)

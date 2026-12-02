@@ -32,7 +32,7 @@ WORKDIR /anchormarks
 RUN apk add --no-cache python3 g++ make su-exec
 
 # Copy the workspace manifests. The root package-lock.json is the authoritative
-# workspace lockfile (the nested apps/server/package-lock.json is stale).
+# workspace lockfile.
 COPY package.json /anchormarks/package.json
 COPY package-lock.json /anchormarks/package-lock.json
 
